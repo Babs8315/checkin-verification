@@ -417,7 +417,10 @@
       submitBtn.innerText = '比對中...';
 
       try {
-        const response = await fetch(`${GAS_API_URL}?empId=${encodeURIComponent(empVal)}`);
+        const response = await fetch(`${GAS_API_URL}?empId=${encodeURIComponent(empVal)}`, {
+  method: 'GET',
+  redirect: 'follow'
+});
         const res = await response.json();
 
         // 1. 顯示在自己畫面上
