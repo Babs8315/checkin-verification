@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>人氣貼紙領取驗證系統</title>
+  <title>人氣貼紙領取驗證系統（雙機同步版）</title>
+  <!-- 開源條碼掃描庫 -->
   <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <!-- 開源點對點即時連線庫（手機即時推送結果至電腦螢幕，無次數上限） -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
@@ -18,14 +21,88 @@
     .container {
       background: #ffffff;
       width: 100%;
-      max-width: 520px;
+      max-width: 640px;
       border-radius: 16px;
       box-shadow: 0 8px 24px rgba(0,0,0,0.08);
       padding: 24px;
       box-sizing: border-box;
     }
-    h1 { margin: 0 0 6px 0; font-size: 22px; color: #1f2937; text-align: center; }
+    h1 { margin: 0 0 6px 0; font-size: 24px; color: #1f2937; text-align: center; }
     .subtitle { text-align: center; color: #6b7280; font-size: 14px; margin-bottom: 18px; }
+
+    /* 模式切換列 */
+    .mode-switch {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .mode-btn {
+      flex: 1;
+      padding: 12px;
+      font-size: 15px;
+      font-weight: bold;
+      border: 2px solid #cbd5e1;
+      border-radius: 10px;
+      background: #f8fafc;
+      color: #475569;
+      cursor: pointer;
+    }
+    .mode-btn.active {
+      border-color: #2563eb;
+      background: #2563eb;
+      color: #ffffff;
+    }
+
+    /* 配對連線區塊 */
+    .sync-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+      text-align: center;
+    }
+    .pair-code {
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: 6px;
+      color: #2563eb;
+      margin: 8px 0;
+    }
+    .sync-status {
+      font-size: 14px;
+      font-weight: bold;
+      color: #64748b;
+    }
+    .sync-status.connected { color: #16a34a; }
+
+    .pair-input-row {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 10px;
+    }
+    .pair-input-row input {
+      width: 140px;
+      padding: 10px;
+      font-size: 20px;
+      text-align: center;
+      letter-spacing: 4px;
+      border: 2px solid #cbd5e1;
+      border-radius: 8px;
+    }
+    .pair-input-row button {
+      padding: 10px 18px;
+      font-size: 15px;
+      font-weight: bold;
+      background: #0f172a;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    /* 相機與手動輸入區 */
     #reader {
       width: 100%;
       border-radius: 12px;
@@ -69,32 +146,72 @@
       cursor: pointer;
     }
     .submit-btn:disabled { background-color: #9ca3af; }
-    .result-box { margin-top: 20px; padding: 20px 16px; border-radius: 12px; text-align: center; display: none; }
-    .result-title { font-size: 20px; font-weight: bold; margin-bottom: 8px; }
-    .result-name { font-size: 34px; font-weight: 800; margin: 6px 0; letter-spacing: 2px; }
-    .result-detail { font-size: 14px; margin-top: 4px; }
-    .status-SUCCESS { display: block; background-color: #dcfce7; border: 3px solid #22c55e; color: #14532d; }
-    .status-CLAIMED { display: block; background-color: #fef9c3; border: 3px solid #eab308; color: #713f12; }
-    .status-NOT_FOUND, .status-ERROR { display: block; background-color: #fee2e2; border: 3px solid #ef4444; color: #7f1d1d; }
+
+    /* 驗證結果大看板 */
+    .result-box {
+      margin-top: 20px;
+      padding: 28px 20px;
+      border-radius: 14px;
+      text-align: center;
+      display: none;
+    }
+    .result-title { font-size: 24px; font-weight: bold; margin-bottom: 12px; }
+    .result-name { font-size: 42px; font-weight: 800; margin: 10px 0; letter-spacing: 2px; }
+    .result-detail { font-size: 16px; margin-top: 6px; }
+    .status-SUCCESS { display: block; background-color: #dcfce7; border: 4px solid #22c55e; color: #14532d; }
+    .status-CLAIMED { display: block; background-color: #fef9c3; border: 4px solid #eab308; color: #713f12; }
+    .status-NOT_FOUND, .status-ERROR { display: block; background-color: #fee2e2; border: 4px solid #ef4444; color: #7f1d1d; }
+    .status-WAITING { display: block; background-color: #f1f5f9; border: 3px dashed #94a3b8; color: #475569; }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>🎉 人氣貼紙領取驗證</h1>
-    <div class="subtitle">限本人親自領取｜支援手機鏡頭掃碼或手動輸入</div>
+    <h1>🎉 領取資格驗證系統</h1>
+    <div class="subtitle">限本人親自領取｜手機刷碼即時同步顯示於電腦螢幕</div>
 
-    <button type="button" id="cameraBtn" class="scan-toggle-btn" onclick="toggleCamera()">
-      📷 開啟相機鏡頭掃描識別證
-    </button>
-    <div id="reader"></div>
-
-    <div class="form-group">
-      <label for="empId">領取人工號</label>
-      <input type="text" id="empId" placeholder="掃描自動帶入，或手動輸入..." autocomplete="off">
+    <!-- 模式切換按鈕 -->
+    <div class="mode-switch">
+      <button type="button" id="btnModeScanner" class="mode-btn active" onclick="switchMode('scanner')">
+        📱 我是手機（掃描端）
+      </button>
+      <button type="button" id="btnModeDisplay" class="mode-btn" onclick="switchMode('display')">
+        🖥️ 我是電腦（大螢幕看板）
+      </button>
     </div>
 
-    <button type="button" id="submitBtn" class="submit-btn" onclick="submitVerify()">驗證並核銷領取</button>
+    <!-- 電腦端配對碼顯示區 -->
+    <div id="displaySyncPanel" class="sync-box" style="display:none;">
+      <div>請在手機端輸入以下 4 位數連線碼：</div>
+      <div id="myPairCode" class="pair-code">產生中...</div>
+      <div id="displayStatus" class="sync-status">⏳ 等待手機連線配對中...</div>
+    </div>
 
+    <!-- 手機端配對輸入區 -->
+    <div id="scannerSyncPanel" class="sync-box">
+      <div>連線至電腦大螢幕（選填，不連也可獨立使用）：</div>
+      <div class="pair-input-row">
+        <input type="tel" id="targetCodeInput" maxlength="4" placeholder="4位數">
+        <button type="button" onclick="connectToDisplay()">連線電腦</button>
+      </div>
+      <div id="scannerStatus" class="sync-status" style="margin-top:8px;">⚪ 尚未連線電腦螢幕</div>
+    </div>
+
+    <!-- 掃描與輸入操作區（電腦模式時可隱藏，或保留供手動輸入） -->
+    <div id="scannerControls">
+      <button type="button" id="cameraBtn" class="scan-toggle-btn" onclick="toggleCamera()">
+        📷 開啟相機鏡頭掃描識別證
+      </button>
+      <div id="reader"></div>
+
+      <div class="form-group">
+        <label for="empId">領取人工號</label>
+        <input type="text" id="empId" placeholder="掃描自動帶入，或手動輸入..." autocomplete="off">
+      </div>
+
+      <button type="button" id="submitBtn" class="submit-btn" onclick="submitVerify()">驗證並核銷領取</button>
+    </div>
+
+    <!-- 驗證結果顯示區（手機與電腦同步顯示） -->
     <div id="resultBox" class="result-box">
       <div id="resultTitle" class="result-title"></div>
       <div id="resultName" class="result-name"></div>
@@ -103,8 +220,16 @@
   </div>
 
   <script>
-    // ★ 請將下方引號內的網址換成你的 Google Apps Script 部署網址（結尾為 /exec）
-    const GAS_API_URL = 'https://script.google.com/u/0/home/projects/1q9PoJ6jtJGmDsWHdLnYfL25Zz5nMcsjbdnon1CN1wWZQyoBY1RMRwJBa/edit';
+    // ★ 請務必確認這裡是你的 Google Apps Script 部署網址（結尾為 /exec）
+    const GAS_API_URL = '你的_GAS_部署網址_貼在這裡';
+
+    const PEER_PREFIX = 'edah-ticket-verify-2026-';
+    let peer = null;
+    let conn = null;
+    let currentMode = 'scanner';
+    let html5QrCode = null;
+    let isCameraOpen = false;
+    let isScanningCooldown = false;
 
     const empInput = document.getElementById('empId');
     const submitBtn = document.getElementById('submitBtn');
@@ -115,16 +240,108 @@
     const resultName = document.getElementById('resultName');
     const resultDetail = document.getElementById('resultDetail');
 
-    let html5QrCode = null;
-    let isCameraOpen = false;
-    let isScanningCooldown = false;
-
     empInput.addEventListener('keypress', function(e) {
       if (e.key === 'Enter') {
         e.preventDefault();
         submitVerify();
       }
     });
+
+    // 切換「手機掃描端」或「電腦大螢幕看板」
+    function switchMode(mode) {
+      currentMode = mode;
+      document.getElementById('btnModeScanner').classList.toggle('active', mode === 'scanner');
+      document.getElementById('btnModeDisplay').classList.toggle('active', mode === 'display');
+
+      if (mode === 'display') {
+        // 電腦模式：產生 4 位數代碼等待手機連入
+        if (isCameraOpen) stopCamera();
+        document.getElementById('scannerSyncPanel').style.display = 'none';
+        document.getElementById('displaySyncPanel').style.display = 'block';
+        initDisplayHost();
+        showResult({
+          status: 'WAITING',
+          message: '🖥️ 看板已就緒，等待手機刷條碼...',
+          name: '',
+          detail: '手機掃描識別證後，結果將自動顯示於此'
+        });
+      } else {
+        // 手機模式
+        document.getElementById('displaySyncPanel').style.display = 'none';
+        document.getElementById('scannerSyncPanel').style.display = 'block';
+        resultBox.style.display = 'none';
+      }
+    }
+
+    // 電腦端：啟動接收站並產生 4 位數連線碼
+    function initDisplayHost() {
+      if (peer) peer.destroy();
+      const randomCode = Math.floor(1000 + Math.random() * 9000).toString();
+      document.getElementById('myPairCode').innerText = randomCode;
+      document.getElementById('displayStatus').innerText = '⏳ 正在建立連線通道...';
+      document.getElementById('displayStatus').className = 'sync-status';
+
+      peer = new Peer(PEER_PREFIX + randomCode);
+      peer.on('open', () => {
+        document.getElementById('displayStatus').innerText = '⏳ 等待手機輸入連線碼...';
+      });
+      peer.on('connection', (incomingConn) => {
+        conn = incomingConn;
+        document.getElementById('displayStatus').innerText = '✅ 手機已成功連線！可開始刷卡';
+        document.getElementById('displayStatus').className = 'sync-status connected';
+
+        conn.on('data', (data) => {
+          // 收到手機傳來的驗證結果，立刻顯示在電腦大螢幕並播放提示音
+          showResult(data);
+          playBeep(data.status);
+        });
+        conn.on('close', () => {
+          document.getElementById('displayStatus').innerText = '⚠️ 手機連線中斷，請重新連線';
+          document.getElementById('displayStatus').className = 'sync-status';
+        });
+      });
+      peer.on('error', () => {
+        // 若代碼剛好重複則自動重試
+        setTimeout(initDisplayHost, 500);
+      });
+    }
+
+    // 手機端：輸入 4 位數連向電腦
+    function connectToDisplay() {
+      const code = document.getElementById('targetCodeInput').value.trim();
+      if (code.length !== 4) {
+        alert('請輸入電腦螢幕上的 4 位數連線碼');
+        return;
+      }
+      if (peer) peer.destroy();
+      const statusEl = document.getElementById('scannerStatus');
+      statusEl.innerText = '⏳ 連線中...';
+      statusEl.className = 'sync-status';
+
+      peer = new Peer();
+      peer.on('open', () => {
+        conn = peer.connect(PEER_PREFIX + code);
+        conn.on('open', () => {
+          statusEl.innerText = `✅ 已連線至電腦（${code}），刷卡結果將同步推送`;
+          statusEl.className = 'sync-status connected';
+        });
+        conn.on('close', () => {
+          statusEl.innerText = '⚠️ 與電腦連線已中斷，請重新按連線';
+          statusEl.className = 'sync-status';
+        });
+      });
+      peer.on('error', () => {
+        statusEl.innerText = '❌ 找不到該連線碼，請確認電腦已切換為「電腦看板模式」';
+      });
+    }
+
+    // 顯示結果卡片
+    function showResult(res) {
+      resultBox.className = 'result-box status-' + res.status;
+      resultTitle.innerText = res.message;
+      resultName.innerText = res.name || '';
+      resultDetail.innerText = res.detail || '';
+    }
 
     function toggleCamera() {
       if (!isCameraOpen) {
@@ -150,14 +367,18 @@
         });
         isCameraOpen = true;
       } else {
-        if (html5QrCode) {
-          html5QrCode.stop().then(() => {
-            html5QrCode.clear();
-            resetCameraUI();
-          }).catch(() => resetCameraUI());
-        } else {
+        stopCamera();
+      }
+    }
+
+    function stopCamera() {
+      if (html5QrCode) {
+        html5QrCode.stop().then(() => {
+          html5QrCode.clear();
           resetCameraUI();
-        }
+        }).catch(() => resetCameraUI());
+      } else {
+        resetCameraUI();
       }
     }
 
@@ -179,7 +400,7 @@
           osc.frequency.value = 880;
           osc.start();
           osc.stop(ctx.currentTime + 0.15);
-        } else {
+        } else if (type !== 'WAITING') {
           osc.type = 'sawtooth';
           osc.frequency.value = 220;
           osc.start();
@@ -199,16 +420,23 @@
         const response = await fetch(`${GAS_API_URL}?empId=${encodeURIComponent(empVal)}`);
         const res = await response.json();
 
-        resultBox.className = 'result-box status-' + res.status;
-        resultTitle.innerText = res.message;
-        resultName.innerText = res.name || '';
-        resultDetail.innerText = res.detail || '';
+        // 1. 顯示在自己畫面上
+        showResult(res);
         playBeep(res.status);
+
+        // 2. 若有連線電腦螢幕，即時把結果推送過去！
+        if (conn && conn.open) {
+          conn.send(res);
+        }
       } catch (err) {
-        resultBox.className = 'result-box status-ERROR';
-        resultTitle.innerText = '❌ 系統連線異常';
-        resultName.innerText = '';
-        resultDetail.innerText = '請檢查網路連線或 GAS 部署權限是否設為「任何人」';
+        const errRes = {
+          status: 'ERROR',
+          message: '❌ 系統連線異常',
+          name: '',
+          detail: '請檢查網路連線或 GAS 部署權限是否設為「任何人」'
+        };
+        showResult(errRes);
+        if (conn && conn.open) conn.send(errRes);
       } finally {
         empInput.value = '';
         submitBtn.disabled = false;
