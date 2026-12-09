@@ -269,7 +269,8 @@
         // 手機模式
         document.getElementById('displaySyncPanel').style.display = 'none';
         document.getElementById('scannerSyncPanel').style.display = 'block';
-        resultBox.style.display = 'none';
+        resultBox.className = 'result-box';
+        resultBox.style.display = '';
       }
     }
 
@@ -337,6 +338,7 @@
 
     // 顯示結果卡片
     function showResult(res) {
+      resultBox.style.display = '';
       resultBox.className = 'result-box status-' + res.status;
       resultTitle.innerText = res.message;
       resultName.innerText = res.name || '';
